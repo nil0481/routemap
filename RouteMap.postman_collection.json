@@ -1,0 +1,65 @@
+{
+  "info": {
+    "name": "RouteMap",
+    "description": "Run the two requests in order against a freshly started local server to compare a cold route with a cached repeat.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "baseUrl", "value": "http://127.0.0.1:8000"},
+    {"key": "trip", "value": "{\"start\":{\"lat\":35.4676,\"lon\":-97.5164},\"finish\":{\"lat\":40.7128,\"lon\":-74.006}}"}
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('The trip is planned', () => pm.response.to.have.status(200));",
+          "const plan = pm.response.json();",
+          "console.log('Postman response time (ms)', pm.response.responseTime, 'Server-Timing', pm.response.headers.get('Server-Timing'), 'routing cache', plan.routing_cache);",
+          "pm.test('The route is GeoJSON and has multiple purchases', () => {",
+          "  pm.expect(plan.route.type).to.eql('LineString');",
+          "  pm.expect(plan.route.coordinates.length).to.be.above(1);",
+          "  pm.expect(plan.stops.length).to.be.above(1);",
+          "});",
+          "pm.test('The fuel total matches the distance at 10 mpg', () => {",
+          "  pm.expect(Number(plan.total_gallons)).to.be.closeTo(plan.distance_miles / 10, 0.001);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Plan a multi-stop trip",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "url": "{{baseUrl}}/api/v1/trips/",
+        "body": {"mode": "raw", "raw": "{{trip}}", "options": {"raw": {"language": "json"}}}
+      }
+    },
+    {
+      "name": "Repeat the trip and verify the cache",
+      "request": {
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "url": "{{baseUrl}}/api/v1/trips/",
+        "body": {"mode": "raw", "raw": "{{trip}}", "options": {"raw": {"language": "json"}}}
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('The repeat skips the routing provider', () => {",
+              "  pm.expect(pm.response.json().routing_cache).to.eql('hit');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
